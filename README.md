@@ -1,102 +1,69 @@
-# Sistema de Criptografia Simétrica AES em Python
+<div align="center">
 
-## Visão Geral
+<img src="https://raw.githubusercontent.com/AndreFecury/AndreFecury/main/assets/aes.svg" width="480" alt="Criptografia AES em Python" />
 
-Este projeto implementa um sistema de criptografia simétrica utilizando o algoritmo **AES (Advanced Encryption Standard)** na linguagem **Python**. A aplicação permite criptografar e descriptografar mensagens textuais por meio de uma chave secreta compartilhada, com foco educacional e acadêmico.
+# Criptografia AES em Python
 
----
+Sistema de criptografia simétrica com **AES-256 em modo CBC**, com menu interativo no terminal.
 
-## Características Técnicas
+![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![PyCryptodome](https://img.shields.io/badge/PyCryptodome-AES--256-3C9A72?style=for-the-badge)
+![UNIP](https://img.shields.io/badge/APS-UNIP-1D6F86?style=for-the-badge)
 
-* Algoritmo: AES (Advanced Encryption Standard)
-* Tamanho da chave: 256 bits (32 bytes)
-* Modo de operação: CBC (Cipher Block Chaining)
-* Vetor de Inicialização (IV): gerado aleatoriamente
-* Padding: PKCS7
-* Codificação de saída: Base64
-* Biblioteca criptográfica: PyCryptodome
+</div>
 
----
+## Sobre
 
-## Requisitos
+Projeto desenvolvido para a APS de Ciência da Computação (UNIP). O programa criptografa e descriptografa mensagens de texto com uma chave secreta compartilhada e também gera chaves seguras de 256 bits.
 
-* Python 3.x
-* PyCryptodome
+## Funcionalidades
 
-### Instalação da dependência
+| Opção | O que faz |
+|---|---|
+| 1. Criptografar | Recebe a mensagem e a chave e devolve o texto cifrado em Base64 |
+| 2. Descriptografar | Recebe o texto em Base64 e a chave e recupera a mensagem original |
+| 3. Gerar chave | Gera uma chave aleatória de 32 bytes (256 bits) em Base64 |
+| 4. Sair | Encerra o programa |
+
+## Como funciona
+
+```mermaid
+flowchart LR
+    A[Mensagem] --> B[Padding PKCS7]
+    K[Chave] --> C[Ajuste para 32 bytes]
+    IV[IV aleatório de 16 bytes] --> D
+    B --> D[AES-256 CBC]
+    C --> D
+    D --> E[IV + texto cifrado]
+    E --> F[Base64]
+```
+
+- **Algoritmo:** AES com chave de 256 bits
+- **Modo de operação:** CBC, com um IV novo gerado a cada criptografia
+- **Padding:** PKCS7
+- **Saída:** IV concatenado ao texto cifrado, codificado em Base64
+
+## Como executar
 
 ```bash
 pip install pycryptodome
-```
-
----
-
-## Estrutura do Projeto
-
-```
-CriptoAES.py
-README.md
-```
-
-* `CriptoAES.py`: arquivo principal contendo a implementação do sistema e a interface em modo texto.
-* `README.md`: documentação técnica do projeto.
-
----
-
-## Execução
-
-Para iniciar o sistema, execute o comando abaixo no terminal:
-
-```bash
 python CriptoAES.py
 ```
 
-O programa será iniciado em modo interativo via terminal.
+## Estrutura
+
+```
+AES-python/
+├── CriptoAES.py   # classe CriptografiaAES + menu do terminal
+└── README.md
+```
+
+## Observações de segurança
+
+- A segurança depende inteiramente do sigilo da chave; sem ela, a mensagem não pode ser recuperada.
+- A chave digitada é completada com zeros até 32 bytes. Para uso real, o ideal seria derivá-la com uma KDF (como PBKDF2 ou scrypt).
+- Projeto com fins acadêmicos, não indicado para produção.
 
 ---
 
-## Funcionamento
-
-Ao ser executado, o sistema apresenta um menu com as seguintes opções:
-
-1. Criptografar mensagem
-2. Descriptografar mensagem
-3. Gerar chave segura
-4. Sair
-
----
-
-## Criptografia
-
-* O usuário informa uma mensagem em texto plano e uma chave secreta.
-* A chave é preparada internamente para 32 bytes (256 bits).
-* Um IV aleatório é gerado automaticamente.
-* A mensagem é criptografada utilizando AES-CBC.
-* O IV é concatenado ao texto cifrado e codificado em Base64.
-
----
-
-## Descriptografia
-
-* O usuário informa o texto criptografado em Base64 e a chave secreta.
-* O sistema extrai o IV dos primeiros 16 bytes.
-* A descriptografia é realizada utilizando a mesma chave.
-* O padding é removido e a mensagem original é recuperada.
-
----
-
-## Geração de Chave Segura
-
-* O sistema pode gerar automaticamente uma chave criptograficamente segura.
-* A chave possui 32 bytes (256 bits) e é apresentada em Base64.
-* Recomenda-se armazenar a chave de forma segura.
-
----
-
-## Considerações de Segurança
-
-* A confidencialidade do sistema depende do sigilo da chave.
-* A utilização de IV aleatório aumenta a segurança contra ataques de repetição.
-* A perda da chave inviabiliza a recuperação da mensagem original.
-* Este projeto tem finalidade educacional e não deve ser utilizado diretamente em ambientes de produção.
-
+<div align="center"><sub>Feito por <a href="https://github.com/AndreFecury">André Fecury</a> · Manaus, AM</sub></div>

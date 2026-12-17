@@ -1,187 +1,162 @@
-import os
-os.system ('cls')
+"""Criptografia simétrica com AES-256-GCM e chave derivada da senha por scrypt.
+
+Formato do texto cifrado (antes do Base64):
+
+    versão (1 byte) | salt (16) | nonce (12) | tag (16) | texto cifrado
+
+O salt e o nonce são aleatórios a cada criptografia, então a mesma mensagem
+com a mesma senha gera um resultado diferente toda vez. A tag do GCM garante
+que qualquer alteração no texto cifrado, ou uma senha errada, seja detectada.
+"""
 
 import base64
+import binascii
+import os
 import sys
 
-# Verifica se as bibliotecas necessarias estao instaladas
-try:
-    from Crypto.Cipher import AES
-    from Crypto.Util.Padding import pad, unpad
-    from Crypto.Random import get_random_bytes
-    print("Bibliotecas criptograficas carregadas.")
-except ImportError:
-    print("Bibliotecas criptograficas nao encontradas!")
-    print("Para instalar, execute no terminal: pip install pycryptodome")
-    sys.exit(1)
+from Crypto.Cipher import AES
+from Crypto.Protocol.KDF import scrypt
+from Crypto.Random import get_random_bytes
 
-class CriptografiaAES:
-    def __init__(self):
-        self.tamanho_bloco = 16  # Tamanho do bloco AES
-    
-    def preparar_chave(self, chave):
-        """
-        Prepara a chave para usar no AES
-        """
-        if not chave:
-            raise ValueError("A chave nao pode estar vazia!")
-        
-        # Converte a chave para bytes
-        chave_bytes = chave.encode('utf-8')
-        
-        # Limita a 128 caracteres como solicitado
-        if len(chave_bytes) > 128:
-            chave_bytes = chave_bytes[:128]
-            print("Aviso: Chave foi reduzida para 128 caracteres")
-        
-        # AES precisa de chaves de 16, 24 ou 32 bytes
-        # usar 32 bytes (256 bits) para mais seguranca
-        if len(chave_bytes) < 32:
-            # Se for menor, completa com zeros
-            chave_bytes = chave_bytes.ljust(32, b'\0')
-        else:
-            # Se for maior, corta para 32 bytes
-            chave_bytes = chave_bytes[:32]
-        
-        return chave_bytes
-    
-    def criptografar(self, mensagem, chave):
-        """
-        Criptografa uma mensagem usando AES
-        """
-        try:
-            # Prepara a chave
-            chave_bytes = self.preparar_chave(chave)
-            
-            # Gera um vetor de inicializacao aleatorio
-            iv = get_random_bytes(self.tamanho_bloco)
-            
-            # Cria o objeto AES
-            cipher = AES.new(chave_bytes, AES.MODE_CBC, iv)
-            
-            # Converte a mensagem para bytes e aplica padding
-            mensagem_bytes = mensagem.encode('utf-8')
-            mensagem_com_padding = pad(mensagem_bytes, self.tamanho_bloco)
-            
-            # Criptografa
-            texto_criptografado = cipher.encrypt(mensagem_com_padding)
-            
-            # Combina IV com texto criptografado e converte para base64
-            resultado = iv + texto_criptografado
-            return base64.b64encode(resultado).decode('utf-8')
-            
-        except Exception as e:
-            raise Exception(f"Erro ao criptografar: {str(e)}")
-    
-    def descriptografar(self, texto_criptografado, chave):
-        """
-        Descriptografa uma mensagem usando AES
-        """
-        try:
-            # Prepara a chave
-            chave_bytes = self.preparar_chave(chave)
-            
-            # Decodifica do base64
-            dados = base64.b64decode(texto_criptografado)
-            
-            # Separa o IV (primeiros 16 bytes) do texto criptografado
-            iv = dados[:self.tamanho_bloco]
-            texto_cifrado = dados[self.tamanho_bloco:]
-            
-            # Cria o objeto AES para descriptografia
-            cipher = AES.new(chave_bytes, AES.MODE_CBC, iv)
-            
-            # Descriptografa e remove o padding
-            texto_descriptografado = unpad(cipher.decrypt(texto_cifrado), self.tamanho_bloco)
-            
-            return texto_descriptografado.decode('utf-8')
-            
-        except Exception as e:
-            raise Exception(f"Erro ao descriptografar: {str(e)}")
-    
-    def gerar_chave_aleatoria(self):
-        """
-        Gera uma chave aleatoria segura
-        """
-        return base64.b64encode(get_random_bytes(32)).decode('utf-8')
+VERSAO = 1
+TAMANHO_SALT = 16
+TAMANHO_NONCE = 12
+TAMANHO_TAG = 16
+TAMANHO_CHAVE = 32  # 256 bits
+TAMANHO_MAXIMO_SENHA = 128
 
-def mostrar_menu():
+# Parâmetros do scrypt: N=2^15, r=8, p=1 usam cerca de 32 MB de memória
+# e deixam cada tentativa de senha cara para quem tenta adivinhar.
+SCRYPT_N = 2**15
+SCRYPT_R = 8
+SCRYPT_P = 1
+
+CABECALHO = 1 + TAMANHO_SALT + TAMANHO_NONCE + TAMANHO_TAG
+
+
+class ErroDeCriptografia(Exception):
+    """Erro ao criptografar ou descriptografar uma mensagem."""
+
+
+def _validar_senha(senha: str) -> bytes:
+    if not senha:
+        raise ErroDeCriptografia("A senha não pode estar vazia.")
+    if len(senha) > TAMANHO_MAXIMO_SENHA:
+        raise ErroDeCriptografia(
+            f"A senha pode ter no máximo {TAMANHO_MAXIMO_SENHA} caracteres."
+        )
+    return senha.encode("utf-8")
+
+
+def derivar_chave(senha: str, salt: bytes) -> bytes:
+    """Transforma a senha em uma chave de 32 bytes usando scrypt."""
+    return scrypt(
+        _validar_senha(senha),
+        salt,
+        key_len=TAMANHO_CHAVE,
+        N=SCRYPT_N,
+        r=SCRYPT_R,
+        p=SCRYPT_P,
+    )
+
+
+def criptografar(mensagem: str, senha: str) -> str:
+    """Criptografa a mensagem e devolve o resultado em Base64."""
+    if not mensagem:
+        raise ErroDeCriptografia("A mensagem não pode estar vazia.")
+
+    salt = get_random_bytes(TAMANHO_SALT)
+    chave = derivar_chave(senha, salt)
+    cifra = AES.new(chave, AES.MODE_GCM, nonce=get_random_bytes(TAMANHO_NONCE))
+    texto_cifrado, tag = cifra.encrypt_and_digest(mensagem.encode("utf-8"))
+
+    dados = bytes([VERSAO]) + salt + cifra.nonce + tag + texto_cifrado
+    return base64.b64encode(dados).decode("ascii")
+
+
+def descriptografar(texto_base64: str, senha: str) -> str:
+    """Recupera a mensagem original. Falha se a senha ou o texto estiverem errados."""
+    try:
+        dados = base64.b64decode(texto_base64.strip(), validate=True)
+    except (binascii.Error, ValueError) as erro:
+        raise ErroDeCriptografia("O texto não está em Base64 válido.") from erro
+
+    if len(dados) <= CABECALHO:
+        raise ErroDeCriptografia("O texto cifrado está incompleto.")
+    if dados[0] != VERSAO:
+        raise ErroDeCriptografia(f"Versão de formato desconhecida: {dados[0]}.")
+
+    inicio = 1
+    salt = dados[inicio : inicio + TAMANHO_SALT]
+    inicio += TAMANHO_SALT
+    nonce = dados[inicio : inicio + TAMANHO_NONCE]
+    inicio += TAMANHO_NONCE
+    tag = dados[inicio : inicio + TAMANHO_TAG]
+    texto_cifrado = dados[CABECALHO:]
+
+    chave = derivar_chave(senha, salt)
+    cifra = AES.new(chave, AES.MODE_GCM, nonce=nonce)
+    try:
+        mensagem = cifra.decrypt_and_verify(texto_cifrado, tag)
+    except ValueError as erro:
+        raise ErroDeCriptografia(
+            "Não foi possível descriptografar: senha errada ou texto alterado."
+        ) from erro
+    return mensagem.decode("utf-8")
+
+
+def gerar_senha_aleatoria() -> str:
+    """Gera uma senha aleatória forte (32 bytes em Base64, 44 caracteres)."""
+    return base64.b64encode(get_random_bytes(32)).decode("ascii")
+
+
+def limpar_tela() -> None:
+    os.system("cls" if os.name == "nt" else "clear")
+
+
+def mostrar_menu() -> None:
     print("\n" + "=" * 50)
-    print("SISTEMA DE CRIPTOGRAFIA AES APS UNIP")
+    print("SISTEMA DE CRIPTOGRAFIA AES · APS UNIP")
     print("=" * 50)
     print("1. Criptografar mensagem")
     print("2. Descriptografar mensagem")
-    print("3. Gerar chave segura")
+    print("3. Gerar senha forte")
     print("4. Sair")
     print("=" * 50)
 
-def main():
-    sistema = CriptografiaAES()
-    
+
+def main() -> None:
+    limpar_tela()
     while True:
         mostrar_menu()
-        opcao = input("Escolha uma opcao (1-4): ").strip()
-        
-        if opcao == "1":
-            print("\n--- Criptografar Mensagem ---")
-            mensagem = input("Digite a mensagem para criptografar: ")
-            if not mensagem:
-                print("Erro: A mensagem nao pode estar vazia!")
-                continue
-            
-            chave = input("Digite a chave (ate 128 caracteres): ")
-            if not chave:
-                print("Erro: A chave nao pode estar vazia!")
-                continue
-            
-            try:
-                resultado = sistema.criptografar(mensagem, chave)
-                print("\nMensagem criptografada com sucesso!")
-                print("Resultado (em base64):")
-                print(resultado)
-            except Exception as e:
-                print(f"Erro: {e}")
-        
-        elif opcao == "2":
-            print("\n--- Descriptografar Mensagem ---")
-            texto_criptografado = input("Digite o texto criptografado: ")
-            if not texto_criptografado:
-                print("Erro: O texto criptografado nao pode estar vazio!")
-                continue
-            
-            chave = input("Digite a chave: ")
-            if not chave:
-                print("Erro: A chave nao pode estar vazia!")
-                continue
-            
-            try:
-                resultado = sistema.descriptografar(texto_criptografado, chave)
-                print("\nMensagem descriptografada com sucesso!")
-                print("Texto original:")
-                print(resultado)
-            except Exception as e:
-                print(f"Erro: {e}")
-                print("Verifique se a chave esta correta.")
-        
-        elif opcao == "3":
-            print("\n--- Gerar Chave Segura ---")
-            chave_aleatoria = sistema.gerar_chave_aleatoria()
-            print("Chave segura gerada (guarde em lugar seguro):")
-            print(chave_aleatoria)
-            print("Esta chave tem 32 bytes (256 bits) de comprimento.")
-        
-        elif opcao == "4":
-            print("Saindo do sistema...")
-            break
-        
-        else:
-            print("Opcao invalida! Escolha entre 1 e 4.")
+        opcao = input("Escolha uma opção (1-4): ").strip()
 
-# Executa o programa
+        try:
+            if opcao == "1":
+                mensagem = input("\nMensagem: ")
+                senha = input(f"Senha (até {TAMANHO_MAXIMO_SENHA} caracteres): ")
+                print("\nResultado (Base64):")
+                print(criptografar(mensagem, senha))
+            elif opcao == "2":
+                texto = input("\nTexto criptografado (Base64): ")
+                senha = input("Senha: ")
+                print("\nMensagem original:")
+                print(descriptografar(texto, senha))
+            elif opcao == "3":
+                print("\nSenha gerada (guarde em lugar seguro):")
+                print(gerar_senha_aleatoria())
+            elif opcao == "4":
+                print("Saindo...")
+                break
+            else:
+                print("Opção inválida. Escolha entre 1 e 4.")
+        except ErroDeCriptografia as erro:
+            print(f"Erro: {erro}")
+
+
 if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\nPrograma interrompido pelo usuario.")
-    except Exception as e:
-        print(f"Erro inesperado: {e}")
+        print("\nPrograma interrompido pelo usuário.")
+        sys.exit(130)

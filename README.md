@@ -4,66 +4,76 @@
 
 # Criptografia AES em Python
 
-Sistema de criptografia simétrica com **AES-256 em modo CBC**, com menu interativo no terminal.
+Criptografia simétrica com **AES-256-GCM** e chave derivada da senha por **scrypt**, com menu no terminal.
 
-![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![PyCryptodome](https://img.shields.io/badge/PyCryptodome-AES--256-3C9A72?style=for-the-badge)
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![PyCryptodome](https://img.shields.io/badge/PyCryptodome-AES--GCM-3C9A72?style=for-the-badge)
 ![UNIP](https://img.shields.io/badge/APS-UNIP-1D6F86?style=for-the-badge)
+[![testes](https://github.com/AndreFecury/AES-python/actions/workflows/testes.yml/badge.svg)](https://github.com/AndreFecury/AES-python/actions/workflows/testes.yml)
 
 </div>
 
 ## Sobre
 
-Projeto desenvolvido para a APS de Ciência da Computação (UNIP). O programa criptografa e descriptografa mensagens de texto com uma chave secreta compartilhada e também gera chaves seguras de 256 bits.
+Projeto da APS de Ciência da Computação (UNIP). O programa criptografa e descriptografa mensagens de texto com uma senha e gera senhas fortes.
 
 ## Funcionalidades
 
 | Opção | O que faz |
 |---|---|
-| 1. Criptografar | Recebe a mensagem e a chave e devolve o texto cifrado em Base64 |
-| 2. Descriptografar | Recebe o texto em Base64 e a chave e recupera a mensagem original |
-| 3. Gerar chave | Gera uma chave aleatória de 32 bytes (256 bits) em Base64 |
+| 1. Criptografar | Recebe a mensagem e a senha e devolve o texto cifrado em Base64 |
+| 2. Descriptografar | Recebe o texto em Base64 e a senha e recupera a mensagem original |
+| 3. Gerar senha forte | Gera 32 bytes aleatórios em Base64 |
 | 4. Sair | Encerra o programa |
 
 ## Como funciona
 
 ```mermaid
 flowchart LR
-    A[Mensagem] --> B[Padding PKCS7]
-    K[Chave] --> C[Ajuste para 32 bytes]
-    IV[IV aleatório de 16 bytes] --> D
-    B --> D[AES-256 CBC]
-    C --> D
-    D --> E[IV + texto cifrado]
+    S[Senha] --> K[scrypt + salt aleatório]
+    K --> D[AES-256-GCM]
+    M[Mensagem] --> D
+    N[Nonce aleatório] --> D
+    D --> E[versão + salt + nonce + tag + texto cifrado]
     E --> F[Base64]
 ```
 
-- **Algoritmo:** AES com chave de 256 bits
-- **Modo de operação:** CBC, com um IV novo gerado a cada criptografia
-- **Padding:** PKCS7
-- **Saída:** IV concatenado ao texto cifrado, codificado em Base64
+- **Chave:** derivada da senha com scrypt (N=2^15, r=8, p=1) e um salt aleatório de 16 bytes. Adivinhar senhas fica caro, e a mesma senha gera chaves diferentes a cada mensagem.
+- **Cifra:** AES-256 no modo GCM, com nonce aleatório de 12 bytes.
+- **Integridade:** a tag de 16 bytes do GCM detecta senha errada e qualquer alteração no texto cifrado.
+- **Formato:** um byte de versão na frente, para o formato poder mudar no futuro sem quebrar textos antigos.
+
+### O que mudou em relação à primeira versão
+
+A primeira versão completava a senha com zeros até 32 bytes e usava AES-CBC sem autenticação. Isso tinha três problemas: senhas fracas viravam chaves fracas, os caracteres depois do 32º eram ignorados e uma alteração no texto cifrado não era detectada. A versão atual corrige os três, e os testes cobrem cada um deles.
 
 ## Como executar
 
 ```bash
-pip install pycryptodome
+pip install -r requirements.txt
 python CriptoAES.py
 ```
+
+## Testes
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Os testes rodam no GitHub Actions a cada push, com Python 3.10 e 3.12.
 
 ## Estrutura
 
 ```
 AES-python/
-├── CriptoAES.py   # classe CriptografiaAES + menu do terminal
-└── README.md
+├── CriptoAES.py            # funções de criptografia + menu do terminal
+├── tests/test_cripto.py    # testes com pytest
+├── requirements.txt
+├── requirements-dev.txt
+└── .github/workflows/testes.yml
 ```
 
-## Observações de segurança
+## Aviso
 
-- A segurança depende inteiramente do sigilo da chave; sem ela, a mensagem não pode ser recuperada.
-- A chave digitada é completada com zeros até 32 bytes. Para uso real, o ideal seria derivá-la com uma KDF (como PBKDF2 ou scrypt).
-- Projeto com fins acadêmicos, não indicado para produção.
-
----
-
-<div align="center"><sub>Feito por <a href="https://github.com/AndreFecury">André Fecury</a> · Manaus, AM</sub></div>
+Este é um projeto de estudo. Para proteger dados reais, use bibliotecas e ferramentas já auditadas.
